@@ -1,5 +1,6 @@
 package com.kfq.autowake;
 
+import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -9,10 +10,10 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
+import android.os.PowerManager;
 
 /**
  * 闹钟先到这里，再由「全屏通知」把界面推出来。
- * 锁屏时普通 startActivity 会被挡，但系统代发的 fullScreenIntent 不会。
  */
 public class AlarmReceiver extends BroadcastReceiver {
 
@@ -24,13 +25,14 @@ public class AlarmReceiver extends BroadcastReceiver {
         int slot = intent == null ? 0 : intent.getIntExtra("slot", 0);
         Diag.log(ctx, "闹钟广播已触发 slot=" + slot);
 
-        // 记下这个时段今天已经触发过，避免重复排程导致连环触发
         if (slot == AlarmScheduler.REQ_IN || slot == AlarmScheduler.REQ_OUT) {
             SharedPreferences sp = AlarmScheduler.prefs(ctx);
-            sp.edit().putString("fired_" + slot, AlarmScheduler.dayKey(System.currentTimeMillis())).apply();
+            sp.edit().putString("fired_" + slot,
+                    AlarmScheduler.dayKey(System.currentTimeMillis())).apply();
         }
 
-        // 路线一：直接拉起（屏幕亮着时通常就能成）
+        logState(ctx);
+
         try {
             Intent wake = new Intent(ctx, WakeActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -40,21 +42,35 @@ public class AlarmReceiver extends BroadcastReceiver {
             Diag.log(ctx, "直接 startActivity 失败: " + t);
         }
 
-        // 路线二：全屏通知，由系统在锁屏上弹出（关键）
         try {
             postFullScreen(ctx);
-            Diag.log(ctx, "全屏通知已发送");
         } catch (Throwable t) {
             Diag.log(ctx, "全屏通知失败: " + t);
         }
 
-        // 先把下一次排上（同一天同槽位不会再排，避免连环触发）
         AlarmScheduler.apply(ctx);
+    }
+
+    private void logState(Context ctx) {
+        try {
+            KeyguardManager km = (KeyguardManager) ctx.getSystemService(Context.KEYGUARD_SERVICE);
+            PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            boolean notiOk = Build.VERSION.SDK_INT < 24 || nm == null || nm.areNotificationsEnabled();
+            Diag.log(ctx, "状态 锁屏=" + (km != null && km.isKeyguardLocked())
+                    + " 亮屏=" + (pm != null && pm.isInteractive())
+                    + " 通知开启=" + notiOk);
+        } catch (Throwable t) {
+            Diag.log(ctx, "读取状态失败: " + t);
+        }
     }
 
     private void postFullScreen(Context ctx) {
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (nm == null) return;
+        if (nm == null) {
+            Diag.log(ctx, "NotificationManager 为空");
+            return;
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel ch = new NotificationChannel(
@@ -89,5 +105,13 @@ public class AlarmReceiver extends BroadcastReceiver {
                 .setOngoing(true);
 
         nm.notify(NOTI_ID, b.build());
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel ch = nm.getNotificationChannel(CHANNEL);
+            Diag.log(ctx, "全屏通知已发送 importance="
+                    + (ch == null ? "null" : ch.getImportance()));
+        } else {
+            Diag.log(ctx, "全屏通知已发送");
+        }
     }
 }
