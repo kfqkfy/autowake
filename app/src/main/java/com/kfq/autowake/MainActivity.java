@@ -10,8 +10,10 @@ import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.text.InputType;
 import android.widget.Button;
 import android.widget.CheckBox;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -25,7 +27,8 @@ import java.util.Locale;
 public class MainActivity extends Activity {
 
     private TimePicker inPicker, outPicker;
-    private CheckBox cbOut, cbWeekdays, cbEnabled;
+    private CheckBox cbOut, cbWeekdays, cbEnabled, cbJitter;
+    private EditText jitterEdit;
     private TextView status;
     private TextView logView;
 
@@ -80,6 +83,14 @@ public class MainActivity extends Activity {
         cbEnabled = new CheckBox(this);
         cbEnabled.setText("启用定时唤醒");
 
+        cbJitter = new CheckBox(this);
+        cbJitter.setText("随机延迟最多");
+
+        jitterEdit = new EditText(this);
+        jitterEdit.setInputType(InputType.TYPE_CLASS_NUMBER);
+        jitterEdit.setText("5");
+        jitterEdit.setSingleLine(true);
+
         status = new TextView(this);
         status.setTextSize(13);
         status.setPadding(0, dp(12), 0, dp(12));
@@ -97,6 +108,17 @@ public class MainActivity extends Activity {
 
         root.addView(cbWeekdays);
         root.addView(cbEnabled);
+
+        LinearLayout jitterRow = new LinearLayout(this);
+        jitterRow.setOrientation(LinearLayout.HORIZONTAL);
+        jitterRow.setGravity(Gravity.CENTER_VERTICAL);
+        jitterRow.addView(cbJitter);
+        jitterRow.addView(jitterEdit, new LinearLayout.LayoutParams(dp(70),
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView unit = new TextView(this);
+        unit.setText("分钟");
+        jitterRow.addView(unit);
+        root.addView(jitterRow);
 
         root.addView(button("保存并排程", new View.OnClickListener() {
             @Override public void onClick(View v) { savePrefs(); }
@@ -184,6 +206,8 @@ public class MainActivity extends Activity {
         cbOut.setChecked(sp.getBoolean("out_enabled", true));
         cbWeekdays.setChecked(sp.getBoolean("weekdays", true));
         cbEnabled.setChecked(sp.getBoolean("enabled", false));
+        cbJitter.setChecked(sp.getBoolean("jitter", true));
+        jitterEdit.setText(String.valueOf(sp.getInt("jitter_min", 5)));
     }
 
     private void savePrefs() {
@@ -195,6 +219,14 @@ public class MainActivity extends Activity {
         e.putBoolean("out_enabled", cbOut.isChecked());
         e.putBoolean("weekdays", cbWeekdays.isChecked());
         e.putBoolean("enabled", cbEnabled.isChecked());
+        e.putBoolean("jitter", cbJitter.isChecked());
+        int jm;
+        try {
+            jm = Integer.parseInt(jitterEdit.getText().toString().trim());
+        } catch (Exception ex) {
+            jm = 5;
+        }
+        e.putInt("jitter_min", Math.max(0, Math.min(60, jm)));
         e.apply();
 
         AlarmScheduler.apply(this);
@@ -210,12 +242,13 @@ public class MainActivity extends Activity {
         if (!sp.getBoolean("enabled", false)) {
             sb.append("当前状态: 未启用\n");
         } else {
-            boolean wd = sp.getBoolean("weekdays", true);
-            long in = AlarmScheduler.next(sp.getInt("in_h", 8), sp.getInt("in_m", 0), wd);
-            sb.append("上班: ").append(f.format(new Date(in))).append('\n');
+            long in = sp.getLong("plan_in", 0L);
+            sb.append("上班(含随机): ")
+                    .append(in > 0 ? f.format(new Date(in)) : "未排程").append('\n');
             if (sp.getBoolean("out_enabled", true)) {
-                long out = AlarmScheduler.next(sp.getInt("out_h", 18), sp.getInt("out_m", 0), wd);
-                sb.append("下班: ").append(f.format(new Date(out))).append('\n');
+                long out = sp.getLong("plan_out", 0L);
+                sb.append("下班(含随机): ")
+                        .append(out > 0 ? f.format(new Date(out)) : "未排程").append('\n');
             }
         }
         android.app.AlarmManager am = (android.app.AlarmManager) getSystemService(ALARM_SERVICE);
