@@ -119,6 +119,15 @@ public class MainActivity extends Activity {
         }));
 
         root.addView(status);
+        root.addView(button("60秒后测试(走真实闹钟通道)", new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                AlarmScheduler.scheduleTest(MainActivity.this, 60);
+                Diag.log(MainActivity.this, "--- 已登记 60 秒测试闹钟 ---");
+                refreshLog();
+                Toast.makeText(MainActivity.this, "60 秒后触发，现在可以熄屏了", Toast.LENGTH_LONG).show();
+            }
+        }));
+
         root.addView(button("延时10秒测试(留出熄屏时间)", new View.OnClickListener() {
             @Override public void onClick(View v) {
                 Diag.log(MainActivity.this, "--- 延时测试 10s ---");
@@ -209,6 +218,13 @@ public class MainActivity extends Activity {
                 sb.append("下班: ").append(f.format(new Date(out))).append('\n');
             }
         }
+        android.app.AlarmManager am = (android.app.AlarmManager) getSystemService(ALARM_SERVICE);
+        android.app.AlarmManager.AlarmClockInfo info = am == null ? null : am.getNextAlarmClock();
+        sb.append("系统下一个闹钟: ")
+                .append(info == null ? "无(说明没排程成功)" : new SimpleDateFormat("MM-dd HH:mm", Locale.CHINA)
+                        .format(new Date(info.getTriggerTime())))
+                .append('
+');
         sb.append("悬浮窗: ").append(canDrawOverlays() ? "已授权" : "未授权(建议开)");
         status.setText(sb.toString());
     }
