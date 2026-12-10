@@ -9,7 +9,8 @@ android {
     defaultConfig {
         applicationId "com.kfq.autowake"
         minSdk 27
-        targetSdk 34
+        // 故意停留在 28：Android 10+ 的后台启动 Activity 限制只对 targetSdk>=29 生效
+        targetSdk 28
         versionCode 1
         versionName "1.0"
     }

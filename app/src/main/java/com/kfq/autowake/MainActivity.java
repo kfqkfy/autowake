@@ -1,7 +1,6 @@
 package com.kfq.autowake;
 
 import android.app.Activity;
-import android.app.AlarmManager;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
@@ -183,19 +182,12 @@ public class MainActivity extends Activity {
                 sb.append("下班: ").append(f.format(new Date(out))).append('\n');
             }
         }
-        sb.append("悬浮窗: ").append(canDrawOverlays() ? "已授权" : "未授权(必须开)").append('\n');
-        sb.append("精确闹钟: ").append(canExact() ? "可用" : "受限");
+        sb.append("悬浮窗: ").append(canDrawOverlays() ? "已授权" : "未授权(建议开)");
         status.setText(sb.toString());
     }
 
     private boolean canDrawOverlays() {
         return Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this);
-    }
-
-    private boolean canExact() {
-        if (Build.VERSION.SDK_INT < 31) return true;
-        AlarmManager am = (AlarmManager) getSystemService(ALARM_SERVICE);
-        return am != null && am.canScheduleExactAlarms();
     }
 
     private void overlaySettings() {
