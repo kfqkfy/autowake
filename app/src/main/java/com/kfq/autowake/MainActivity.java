@@ -223,8 +223,7 @@ public class MainActivity extends Activity {
         sb.append("系统下一个闹钟: ")
                 .append(info == null ? "无(说明没排程成功)" : new SimpleDateFormat("MM-dd HH:mm", Locale.CHINA)
                         .format(new Date(info.getTriggerTime())))
-                .append('
-');
+                .append('\n');
         sb.append("悬浮窗: ").append(canDrawOverlays() ? "已授权" : "未授权(建议开)");
         status.setText(sb.toString());
     }
