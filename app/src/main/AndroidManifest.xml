@@ -39,6 +39,10 @@
         </activity>
 
         <receiver
+            android:name=".AlarmReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".BootReceiver"
             android:enabled="true"
             android:exported="true">

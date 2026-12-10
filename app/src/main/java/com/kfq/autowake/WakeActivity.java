@@ -30,6 +30,12 @@ public class WakeActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         Diag.log(this, "WakeActivity 启动");
+        try {
+            android.app.NotificationManager nm =
+                    (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            if (nm != null) nm.cancel(AlarmReceiver.NOTI_ID);
+        } catch (Throwable ignored) {
+        }
 
         // 1. 亮屏 + 显示在锁屏之上（两种写法都上，兼容不同 ROM）
         try {

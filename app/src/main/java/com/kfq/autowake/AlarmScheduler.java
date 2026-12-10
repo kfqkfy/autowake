@@ -30,7 +30,6 @@ public final class AlarmScheduler {
         return new SimpleDateFormat("MM-dd HH:mm:ss", Locale.CHINA).format(new Date(t));
     }
 
-    /** 重新计算并登记两个闹钟（幂等，可随时调用） */
     public static void apply(Context ctx) {
         try {
             SharedPreferences sp = prefs(ctx);
@@ -72,7 +71,6 @@ public final class AlarmScheduler {
         }
     }
 
-    /** 测试用：N 秒后走真实闹钟通道触发一次 */
     public static void scheduleTest(Context ctx, int seconds) {
         try {
             AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
@@ -86,7 +84,6 @@ public final class AlarmScheduler {
         }
     }
 
-    /** 下一次触发的时间戳；weekdays=true 时跳过周六周日 */
     public static long next(int h, int m, boolean weekdays) {
         Calendar c = Calendar.getInstance();
         c.set(Calendar.HOUR_OF_DAY, h);
@@ -105,20 +102,19 @@ public final class AlarmScheduler {
         return c.getTimeInMillis();
     }
 
+    /** 闹钟先发给广播接收器，再由它发全屏通知（锁屏也能弹） */
     static PendingIntent pending(Context ctx, int req) {
-        Intent i = new Intent(ctx, WakeActivity.class);
-        i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        Intent i = new Intent(ctx, AlarmReceiver.class);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             flags |= PendingIntent.FLAG_IMMUTABLE;
         }
-        return PendingIntent.getActivity(ctx, req, i, flags);
+        return PendingIntent.getBroadcast(ctx, req, i, flags);
     }
 
     static void set(AlarmManager am, Context ctx, int req, long at) {
         PendingIntent p = pending(ctx, req);
         try {
-            // setAlarmClock：Doze 下不推迟，且在通知栏有闹钟图标
             am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, p), p);
             Diag.log(ctx, "闹钟已登记 req=" + req);
         } catch (Throwable t) {
