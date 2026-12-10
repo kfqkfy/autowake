@@ -3,17 +3,20 @@ package com.kfq.autowake;
 import android.app.Activity;
 import android.app.KeyguardManager;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.util.Log;
+import android.os.PowerManager;
+import android.view.WindowManager;
+import android.widget.Toast;
 
 /**
- * 定时被闹钟拉起：点亮屏幕 -> 关闭锁屏（无密码场景）-> 启动钉钉 -> 自我结束
+ * 定时被拉起：亮屏 -> 关锁屏 -> 启动钉钉 -> 退出
+ * 每一步都写进 Diag 日志，界面上可直接查看
  */
 public class WakeActivity extends Activity {
 
-    private static final String TAG = "AutoWake";
     private static final String TARGET = "com.alibaba.android.rimet";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -26,54 +29,102 @@ public class WakeActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Diag.log(this, "WakeActivity 启动");
 
-        // 让屏幕亮起来，并且允许显示在锁屏之上
-        setTurnScreenOn(true);
-        setShowWhenLocked(true);
+        // 1. 亮屏 + 显示在锁屏之上（两种写法都上，兼容不同 ROM）
+        try {
+            setTurnScreenOn(true);
+            setShowWhenLocked(true);
+        } catch (Throwable t) {
+            Diag.log(this, "setTurnScreenOn 异常: " + t);
+        }
+        getWindow().addFlags(
+                WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+                        | WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                        | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                        | WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD);
+        Diag.log(this, "已请求亮屏");
 
+        // 2. 判断当前锁屏状态
         KeyguardManager km = getSystemService(KeyguardManager.class);
-        if (km != null && km.isKeyguardLocked()) {
+        boolean locked = km != null && km.isKeyguardLocked();
+        boolean secure = km != null && km.isKeyguardSecure();
+        Diag.log(this, "keyguard locked=" + locked + " secure=" + secure);
+
+        if (km != null && locked) {
+            if (secure) {
+                Diag.log(this, "检测到锁屏密码，无法自动解锁");
+                toast("有锁屏密码，App 无法自动解锁");
+            }
             km.requestDismissKeyguard(this, new KeyguardManager.KeyguardDismissCallback() {
-                @Override public void onDismissSucceeded() { launchTarget(); }
-                @Override public void onDismissError() { launchTarget(); }
-                @Override public void onDismissCancelled() { }
+                @Override public void onDismissSucceeded() {
+                    Diag.log(WakeActivity.this, "锁屏已关闭");
+                    launchTarget();
+                }
+                @Override public void onDismissError() {
+                    Diag.log(WakeActivity.this, "关闭锁屏失败");
+                    launchTarget();
+                }
+                @Override public void onDismissCancelled() {
+                    Diag.log(WakeActivity.this, "关闭锁屏被取消");
+                }
             });
-            // 兜底：某些 ROM 不回调，1.5 秒后硬拉一次
-            handler.postDelayed(launchRunnable, 1500);
+            handler.postDelayed(launchRunnable, 1800);
         } else {
+            Diag.log(this, "当前未锁屏，直接启动");
             handler.postDelayed(launchRunnable, 300);
         }
 
-        // 6 秒后自己退出，把前台还给钉钉
         handler.postDelayed(new Runnable() {
-            @Override public void run() {
-                finishAndRemoveTask();
-            }
-        }, 6000);
+            @Override public void run() { finishAndRemoveTask(); }
+        }, 8000);
     }
 
     private void launchTarget() {
         if (launched) return;
         launched = true;
+
+        PowerManager pm = getSystemService(PowerManager.class);
+        if (pm != null) {
+            Diag.log(this, "屏幕状态 interactive=" + pm.isInteractive());
+        }
+
+        PackageManager pkg = getPackageManager();
+        Intent i = pkg.getLaunchIntentForPackage(TARGET);
+        if (i == null) {
+            Diag.log(this, "找不到钉钉 " + TARGET + "（未安装或包名不符）");
+            toast("找不到钉钉");
+            return;
+        }
         try {
-            Intent i = getPackageManager().getLaunchIntentForPackage(TARGET);
-            if (i == null) {
-                Log.w(TAG, "target app not found: " + TARGET);
-                return;
-            }
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                    | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
             startActivity(i);
-            Log.i(TAG, "launched " + TARGET);
-        } catch (Exception e) {
-            Log.e(TAG, "launch failed", e);
+            Diag.log(this, "已启动钉钉 OK");
+        } catch (Throwable t) {
+            Diag.log(this, "启动钉钉失败: " + t);
+            try {
+                Intent alt = new Intent(Intent.ACTION_MAIN)
+                        .addCategory(Intent.CATEGORY_LAUNCHER)
+                        .setPackage(TARGET)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(alt);
+                Diag.log(this, "备用方式启动钉钉 OK");
+            } catch (Throwable t2) {
+                Diag.log(this, "备用方式也失败: " + t2);
+            }
+        }
+    }
+
+    private void toast(String s) {
+        try {
+            Toast.makeText(this, s, Toast.LENGTH_LONG).show();
+        } catch (Throwable ignored) {
         }
     }
 
     @Override
     protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
-        // 不管成功与否，都把明天的闹钟排上
         AlarmScheduler.apply(this);
         super.onDestroy();
     }

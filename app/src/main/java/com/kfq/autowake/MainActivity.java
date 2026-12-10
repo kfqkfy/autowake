@@ -27,6 +27,7 @@ public class MainActivity extends Activity {
     private TimePicker inPicker, outPicker;
     private CheckBox cbOut, cbWeekdays, cbEnabled;
     private TextView status;
+    private TextView logView;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -40,6 +41,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         refreshStatus();
+        refreshLog();
     }
 
     private int dp(int v) {
@@ -82,6 +84,10 @@ public class MainActivity extends Activity {
         status.setTextSize(13);
         status.setPadding(0, dp(12), 0, dp(12));
 
+        logView = new TextView(this);
+        logView.setTextSize(11);
+        logView.setPadding(0, dp(8), 0, dp(8));
+
         root.addView(title("上班打卡时间"));
         root.addView(inPicker);
 
@@ -106,12 +112,33 @@ public class MainActivity extends Activity {
 
         root.addView(button("3. 立即测试一次", new View.OnClickListener() {
             @Override public void onClick(View v) {
+                Diag.log(MainActivity.this, "--- 手动测试 ---");
                 startActivity(new Intent(MainActivity.this, WakeActivity.class)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             }
         }));
 
         root.addView(status);
+        root.addView(button("延时10秒测试(留出熄屏时间)", new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                Diag.log(MainActivity.this, "--- 延时测试 10s ---");
+                Toast.makeText(MainActivity.this, "10 秒后执行，现在按电源键熄屏", Toast.LENGTH_LONG).show();
+                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() {
+                    @Override public void run() {
+                        startActivity(new Intent(MainActivity.this, WakeActivity.class)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    }
+                }, 10000);
+            }
+        }));
+
+        root.addView(button("刷新执行日志", new View.OnClickListener() {
+            @Override public void onClick(View v) { refreshLog(); }
+        }));
+        root.addView(button("清空执行日志", new View.OnClickListener() {
+            @Override public void onClick(View v) { Diag.clear(MainActivity.this); refreshLog(); }
+        }));
+        root.addView(logView);
 
         TextView tip = new TextView(this);
         tip.setTextSize(12);
@@ -184,6 +211,10 @@ public class MainActivity extends Activity {
         }
         sb.append("悬浮窗: ").append(canDrawOverlays() ? "已授权" : "未授权(建议开)");
         status.setText(sb.toString());
+    }
+
+    private void refreshLog() {
+        logView.setText(Diag.dump(this));
     }
 
     private boolean canDrawOverlays() {
