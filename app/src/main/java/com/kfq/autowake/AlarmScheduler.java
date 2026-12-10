@@ -65,12 +65,6 @@ public final class AlarmScheduler {
         return c.getTimeInMillis();
     }
 
-    /** 这一槽位今天是否已经触发过（防止同一时段的重复触发） */
-    private static boolean firedToday(Context ctx, int slot, long ts) {
-        String key = prefs(ctx).getString("fired_" + slot, "");
-        return !key.isEmpty() && key.equals(dayKey(ts));
-    }
-
     public static void apply(Context ctx) {
         try {
             SharedPreferences sp = prefs(ctx);
@@ -117,14 +111,10 @@ public final class AlarmScheduler {
         }
     }
 
-    /** 基准日 + 0..jitterMs 随机偏移；今天已触发过的槽位顺延一天 */
+    /** 基准日 + 0..jitterMs 随机偏移 */
     private static long fireAt(int h, int m, boolean weekdays, long jitterMs,
                                Context ctx, String tag, int slot) {
         long base = plan(h, m, weekdays);
-        if (firedToday(ctx, slot, base)) {
-            base = nextDay(base, weekdays);
-            Diag.log(ctx, tag + "今天已触发过，顺延到 " + fmt(base));
-        }
         long offset = jitterMs > 0 ? (long) (RND.nextDouble() * jitterMs) : 0L;
         long at = base + offset;
         Diag.log(ctx, tag + "基准 " + fmt(base) + " + 随机 "
