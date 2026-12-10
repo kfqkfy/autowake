@@ -250,6 +250,11 @@ public class MainActivity extends Activity {
         SimpleDateFormat f = new SimpleDateFormat("MM-dd HH:mm", Locale.CHINA);
 
         StringBuilder sb = new StringBuilder();
+        try {
+            sb.append("版本 ").append(getPackageManager()
+                    .getPackageInfo(getPackageName(), 0).versionName).append('\n');
+        } catch (Exception ignored) {
+        }
         if (!sp.getBoolean("enabled", false)) {
             sb.append("当前状态: 未启用\n");
         } else {
