@@ -1,0 +1,218 @@
+package com.kfq.autowake;
+
+import android.app.Activity;
+import android.app.AlarmManager;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.TimePicker;
+import android.widget.Toast;
+
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
+public class MainActivity extends Activity {
+
+    private TimePicker inPicker, outPicker;
+    private CheckBox cbOut, cbWeekdays, cbEnabled;
+    private TextView status;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        setContentView(buildUi());
+        loadPrefs();
+        refreshStatus();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        refreshStatus();
+    }
+
+    private int dp(int v) {
+        return (int) (v * getResources().getDisplayMetrics().density);
+    }
+
+    private TextView title(String s) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(16);
+        t.setPadding(0, dp(14), 0, dp(6));
+        return t;
+    }
+
+    private TimePicker picker() {
+        TimePicker tp = new TimePicker(this);
+        tp.setIs24HourView(true);
+        return tp;
+    }
+
+    private View buildUi() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(20), dp(20), dp(20), dp(20));
+
+        inPicker = picker();
+        outPicker = picker();
+
+        cbOut = new CheckBox(this);
+        cbOut.setText("打下班卡");
+
+        cbWeekdays = new CheckBox(this);
+        cbWeekdays.setText("仅周一至周五");
+        cbWeekdays.setChecked(true);
+
+        cbEnabled = new CheckBox(this);
+        cbEnabled.setText("启用定时唤醒");
+
+        status = new TextView(this);
+        status.setTextSize(13);
+        status.setPadding(0, dp(12), 0, dp(12));
+
+        root.addView(title("上班打卡时间"));
+        root.addView(inPicker);
+
+        root.addView(cbOut);
+        root.addView(title("下班打卡时间"));
+        root.addView(outPicker);
+
+        root.addView(cbWeekdays);
+        root.addView(cbEnabled);
+
+        root.addView(button("保存并排程", new View.OnClickListener() {
+            @Override public void onClick(View v) { savePrefs(); }
+        }));
+
+        root.addView(button("1. 授予悬浮窗权限", new View.OnClickListener() {
+            @Override public void onClick(View v) { overlaySettings(); }
+        }));
+
+        root.addView(button("2. 忽略电池优化", new View.OnClickListener() {
+            @Override public void onClick(View v) { batterySettings(); }
+        }));
+
+        root.addView(button("3. 立即测试一次", new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                startActivity(new Intent(MainActivity.this, WakeActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            }
+        }));
+
+        root.addView(status);
+
+        TextView tip = new TextView(this);
+        tip.setTextSize(12);
+        tip.setText("装机后必须做的三件事:\n"
+                + "1. 点上面 1 和 2 两个按钮, 把悬浮窗和电池优化都放开;\n"
+                + "2. 系统设置里把锁屏密码关掉(有密码时无法自动关锁屏);\n"
+                + "3. 华为机还要在应用启动管理里把本应用设为手动管理, 三项全开。");
+        root.addView(tip);
+
+        ScrollView sv = new ScrollView(this);
+        sv.addView(root);
+        return sv;
+    }
+
+    private Button button(String text, View.OnClickListener l) {
+        Button btn = new Button(this);
+        btn.setText(text);
+        btn.setAllCaps(false);
+        btn.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(8);
+        btn.setLayoutParams(lp);
+        btn.setOnClickListener(l);
+        return btn;
+    }
+
+    private void loadPrefs() {
+        SharedPreferences sp = AlarmScheduler.prefs(this);
+        inPicker.setHour(sp.getInt("in_h", 8));
+        inPicker.setMinute(sp.getInt("in_m", 0));
+        outPicker.setHour(sp.getInt("out_h", 18));
+        outPicker.setMinute(sp.getInt("out_m", 0));
+        cbOut.setChecked(sp.getBoolean("out_enabled", true));
+        cbWeekdays.setChecked(sp.getBoolean("weekdays", true));
+        cbEnabled.setChecked(sp.getBoolean("enabled", false));
+    }
+
+    private void savePrefs() {
+        SharedPreferences.Editor e = AlarmScheduler.prefs(this).edit();
+        e.putInt("in_h", inPicker.getHour());
+        e.putInt("in_m", inPicker.getMinute());
+        e.putInt("out_h", outPicker.getHour());
+        e.putInt("out_m", outPicker.getMinute());
+        e.putBoolean("out_enabled", cbOut.isChecked());
+        e.putBoolean("weekdays", cbWeekdays.isChecked());
+        e.putBoolean("enabled", cbEnabled.isChecked());
+        e.apply();
+
+        AlarmScheduler.apply(this);
+        refreshStatus();
+        Toast.makeText(this, "已保存并排程", Toast.LENGTH_SHORT).show();
+    }
+
+    private void refreshStatus() {
+        SharedPreferences sp = AlarmScheduler.prefs(this);
+        SimpleDateFormat f = new SimpleDateFormat("MM-dd HH:mm", Locale.CHINA);
+
+        StringBuilder sb = new StringBuilder();
+        if (!sp.getBoolean("enabled", false)) {
+            sb.append("当前状态: 未启用\n");
+        } else {
+            boolean wd = sp.getBoolean("weekdays", true);
+            long in = AlarmScheduler.next(sp.getInt("in_h", 8), sp.getInt("in_m", 0), wd);
+            sb.append("上班: ").append(f.format(new Date(in))).append('\n');
+            if (sp.getBoolean("out_enabled", true)) {
+                long out = AlarmScheduler.next(sp.getInt("out_h", 18), sp.getInt("out_m", 0), wd);
+                sb.append("下班: ").append(f.format(new Date(out))).append('\n');
+            }
+        }
+        sb.append("悬浮窗: ").append(canDrawOverlays() ? "已授权" : "未授权(必须开)").append('\n');
+        sb.append("精确闹钟: ").append(canExact() ? "可用" : "受限");
+        status.setText(sb.toString());
+    }
+
+    private boolean canDrawOverlays() {
+        return Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this);
+    }
+
+    private boolean canExact() {
+        if (Build.VERSION.SDK_INT < 31) return true;
+        AlarmManager am = (AlarmManager) getSystemService(ALARM_SERVICE);
+        return am != null && am.canScheduleExactAlarms();
+    }
+
+    private void overlaySettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + getPackageName())));
+        } catch (Exception e) {
+            Toast.makeText(this, "请手动到设置里授予悬浮窗权限", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void batterySettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:" + getPackageName())));
+        } catch (Exception e) {
+            Toast.makeText(this, "请手动到电池设置里关闭限制", Toast.LENGTH_LONG).show();
+        }
+    }
+}

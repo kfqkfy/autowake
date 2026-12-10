@@ -1,0 +1,31 @@
+# AutoWake
+
+定时点亮屏幕 -> 自动关闭锁屏 -> 拉起钉钉 -> 靠极速打卡完成打卡。
+
+## 前提
+
+- 手机不设锁屏密码（有密码时 requestDismissKeyguard 会弹密码键盘，自动化失败）
+- 钉钉已登录，考勤组允许极速打卡
+- 已授予：悬浮窗权限、忽略电池优化（App 内按钮 1 和 2）
+- 华为/鸿蒙：应用启动管理 → 本应用 → 手动管理，三项全开
+
+## 构建
+
+推到 GitHub 后自动编译，见 .github/workflows/build-apk.yml。
+产物在 Actions 页面底部 Artifacts -> autowake-debug -> 解压得到 app-debug.apk。
+debug 包自带调试签名，可直接安装。
+
+## 原理
+
+| 步骤 | 实现 |
+|---|---|
+| 定时 | AlarmManager.setAlarmClock，Doze 下不推迟 |
+| 亮屏 | Activity.setTurnScreenOn(true) |
+| 浮于锁屏 | setShowWhenLocked(true) |
+| 关锁屏 | KeyguardManager.requestDismissKeyguard()（无密码时静默成功） |
+| 拉钉钉 | getLaunchIntentForPackage("com.alibaba.android.rimet") |
+| 次日重排 | onDestroy + 开机广播里重新 apply() |
+
+## 注意
+
+普通 App 无法注入触摸事件（需要系统签名的 INJECT_EVENTS），所以不能模拟上滑，只能走上面的官方 API。
