@@ -59,8 +59,7 @@ public class AlarmReceiver extends BroadcastReceiver {
             boolean notiOk = Build.VERSION.SDK_INT < 24 || nm == null || nm.areNotificationsEnabled();
             Diag.log(ctx, "状态 锁屏=" + (km != null && km.isKeyguardLocked())
                     + " 亮屏=" + (pm != null && pm.isInteractive())
-                    + " 通知开启=" + notiOk
-                    + " 无障碍=" + WakeAccessibilityService.isConnected());
+                    + " 通知开启=" + notiOk);
         } catch (Throwable t) {
             Diag.log(ctx, "读取状态失败: " + t);
         }

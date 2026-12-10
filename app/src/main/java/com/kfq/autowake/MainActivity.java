@@ -128,17 +128,6 @@ public class MainActivity extends Activity {
             @Override public void onClick(View v) { overlaySettings(); }
         }));
 
-        root.addView(button("开启无障碍服务(关键)", new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                try {
-                    startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
-                    Toast.makeText(MainActivity.this, "找到 AutoWake 并打开", Toast.LENGTH_LONG).show();
-                } catch (Exception e) {
-                    Toast.makeText(MainActivity.this, "请手动到无障碍设置里开启", Toast.LENGTH_LONG).show();
-                }
-            }
-        }));
-
         root.addView(button("2. 忽略电池优化", new View.OnClickListener() {
             @Override public void onClick(View v) { batterySettings(); }
         }));
@@ -161,19 +150,6 @@ public class MainActivity extends Activity {
             }
         }));
 
-        root.addView(button("延时10秒测试(留出熄屏时间)", new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                Diag.log(MainActivity.this, "--- 延时测试 10s ---");
-                Toast.makeText(MainActivity.this, "10 秒后执行，现在按电源键熄屏", Toast.LENGTH_LONG).show();
-                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() {
-                    @Override public void run() {
-                        startActivity(new Intent(MainActivity.this, WakeActivity.class)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-                    }
-                }, 10000);
-            }
-        }));
-
         root.addView(button("刷新执行日志", new View.OnClickListener() {
             @Override public void onClick(View v) { refreshLog(); }
         }));
@@ -184,10 +160,12 @@ public class MainActivity extends Activity {
 
         TextView tip = new TextView(this);
         tip.setTextSize(12);
-        tip.setText("装机后必须做的三件事:\n"
-                + "1. 点上面 1 和 2 两个按钮, 把悬浮窗和电池优化都放开;\n"
-                + "2. 系统设置里把锁屏密码关掉(有密码时无法自动关锁屏);\n"
-                + "3. 华为机还要在应用启动管理里把本应用设为手动管理, 三项全开。");
+        tip.setText("装机后必须做的四件事:\n"
+                + "1. 华为/鸿蒙: 设置 -> 应用管理 -> AutoWake -> 权限 -> 其他,"
+                + "把「后台弹窗」和「在锁定的设备上以全屏活动的形式显示通知」都打开;\n"
+                + "2. 点上面 1、2 两个按钮, 授权悬浮窗、忽略电池优化;\n"
+                + "3. 系统设置里关掉锁屏密码(有密码时无法自动解锁);\n"
+                + "4. 应用启动管理里把本应用设为手动管理, 三项全开。");
         root.addView(tip);
 
         ScrollView sv = new ScrollView(this);
@@ -273,8 +251,7 @@ public class MainActivity extends Activity {
                 .append(info == null ? "无(说明没排程成功)" : new SimpleDateFormat("MM-dd HH:mm", Locale.CHINA)
                         .format(new Date(info.getTriggerTime())))
                 .append('\n');
-        sb.append("悬浮窗: ").append(canDrawOverlays() ? "已授权" : "未授权(建议开)").append('\n');
-        sb.append("无障碍: ").append(WakeAccessibilityService.isConnected() ? "已开启" : "未开启(必须开)");
+        sb.append("悬浮窗: ").append(canDrawOverlays() ? "已授权" : "未授权(建议开)");
         status.setText(sb.toString());
     }
 
