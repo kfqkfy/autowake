@@ -33,23 +33,42 @@ public final class AlarmScheduler {
         return new SimpleDateFormat("MM-dd HH:mm:ss", Locale.CHINA).format(new Date(t));
     }
 
-    /** 基准时间：今天或下一个符合条件的日子（含 jitter 窗口判断） */
-    public static long plan(int h, int m, boolean weekdays, long jitterMs) {
+    static String dayKey(long t) {
+        return new SimpleDateFormat("yyyyMMdd", Locale.CHINA).format(new Date(t));
+    }
+
+    /** 基准时间：已经过去的时段直接滚到下一个符合条件的日子 */
+    public static long plan(int h, int m, boolean weekdays) {
         Calendar c = Calendar.getInstance();
         c.set(Calendar.HOUR_OF_DAY, h);
         c.set(Calendar.MINUTE, m);
         c.set(Calendar.SECOND, 0);
         c.set(Calendar.MILLISECOND, 0);
         long now = System.currentTimeMillis();
-        while (true) {
-            boolean passed = c.getTimeInMillis() + jitterMs <= now;
-            boolean weekend = weekdays
-                    && (c.get(Calendar.DAY_OF_WEEK) == Calendar.SATURDAY
-                    || c.get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY);
-            if (!passed && !weekend) break;
+        while (c.getTimeInMillis() <= now || (weekdays && isWeekend(c))) {
             c.add(Calendar.DAY_OF_YEAR, 1);
         }
         return c.getTimeInMillis();
+    }
+
+    private static boolean isWeekend(Calendar c) {
+        int d = c.get(Calendar.DAY_OF_WEEK);
+        return d == Calendar.SATURDAY || d == Calendar.SUNDAY;
+    }
+
+    private static long nextDay(long ts, boolean weekdays) {
+        Calendar c = Calendar.getInstance();
+        c.setTimeInMillis(ts);
+        do {
+            c.add(Calendar.DAY_OF_YEAR, 1);
+        } while (weekdays && isWeekend(c));
+        return c.getTimeInMillis();
+    }
+
+    /** 这一槽位今天是否已经触发过（防止同一时段的重复触发） */
+    private static boolean firedToday(Context ctx, int slot, long ts) {
+        String key = prefs(ctx).getString("fired_" + slot, "");
+        return !key.isEmpty() && key.equals(dayKey(ts));
     }
 
     public static void apply(Context ctx) {
@@ -77,12 +96,12 @@ public final class AlarmScheduler {
 
             SharedPreferences.Editor ed = sp.edit();
 
-            long inAt = fireAt(sp.getInt("in_h", 8), sp.getInt("in_m", 0), weekdays, jitterMs, ctx, "上班");
+            long inAt = fireAt(sp.getInt("in_h", 8), sp.getInt("in_m", 0), weekdays, jitterMs, ctx, "上班", REQ_IN);
             set(am, ctx, REQ_IN, inAt);
             ed.putLong("plan_in", inAt);
 
             if (sp.getBoolean("out_enabled", true)) {
-                long outAt = fireAt(sp.getInt("out_h", 18), sp.getInt("out_m", 0), weekdays, jitterMs, ctx, "下班");
+                long outAt = fireAt(sp.getInt("out_h", 18), sp.getInt("out_m", 0), weekdays, jitterMs, ctx, "下班", REQ_OUT);
                 set(am, ctx, REQ_OUT, outAt);
                 ed.putLong("plan_out", outAt);
             } else {
@@ -98,16 +117,18 @@ public final class AlarmScheduler {
         }
     }
 
-    /** 基准时间 + 0..jitterMs 的随机偏移 */
-    private static long fireAt(int h, int m, boolean weekdays, long jitterMs, Context ctx, String tag) {
-        long base = plan(h, m, weekdays, jitterMs);
+    /** 基准日 + 0..jitterMs 随机偏移；今天已触发过的槽位顺延一天 */
+    private static long fireAt(int h, int m, boolean weekdays, long jitterMs,
+                               Context ctx, String tag, int slot) {
+        long base = plan(h, m, weekdays);
+        if (firedToday(ctx, slot, base)) {
+            base = nextDay(base, weekdays);
+            Diag.log(ctx, tag + "今天已触发过，顺延到 " + fmt(base));
+        }
         long offset = jitterMs > 0 ? (long) (RND.nextDouble() * jitterMs) : 0L;
         long at = base + offset;
-        long now = System.currentTimeMillis();
-        if (at < now + 1000L) at = now + 1000L;
         Diag.log(ctx, tag + "基准 " + fmt(base) + " + 随机 "
-                + (offset / 60000) + "分" + ((offset / 1000) % 60) + "秒"
-                + " -> " + fmt(at));
+                + (offset / 60000) + "分" + ((offset / 1000) % 60) + "秒 -> " + fmt(at));
         return at;
     }
 
@@ -124,13 +145,14 @@ public final class AlarmScheduler {
         }
     }
 
-    /** 兼容旧调用：基准时间（不含随机偏移） */
+    /** 兼容旧调用：不含随机偏移的基准时间 */
     public static long next(int h, int m, boolean weekdays) {
-        return plan(h, m, weekdays, 0L);
+        return plan(h, m, weekdays);
     }
 
     static PendingIntent pending(Context ctx, int req) {
         Intent i = new Intent(ctx, AlarmReceiver.class);
+        i.putExtra("slot", req);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             flags |= PendingIntent.FLAG_IMMUTABLE;
@@ -142,7 +164,7 @@ public final class AlarmScheduler {
         PendingIntent p = pending(ctx, req);
         try {
             am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, p), p);
-            Diag.log(ctx, "闹钟已登记 req=" + req);
+            Diag.log(ctx, "闹钟已登记 req=" + req + " -> " + fmt(at));
         } catch (Throwable t) {
             Diag.log(ctx, "setAlarmClock 失败(req=" + req + "): " + t);
             try {

@@ -7,6 +7,7 @@ import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.os.Build;
 
 /**
@@ -20,7 +21,14 @@ public class AlarmReceiver extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context ctx, Intent intent) {
-        Diag.log(ctx, "闹钟广播已触发");
+        int slot = intent == null ? 0 : intent.getIntExtra("slot", 0);
+        Diag.log(ctx, "闹钟广播已触发 slot=" + slot);
+
+        // 记下这个时段今天已经触发过，避免重复排程导致连环触发
+        if (slot == AlarmScheduler.REQ_IN || slot == AlarmScheduler.REQ_OUT) {
+            SharedPreferences sp = AlarmScheduler.prefs(ctx);
+            sp.edit().putString("fired_" + slot, AlarmScheduler.dayKey(System.currentTimeMillis())).apply();
+        }
 
         // 路线一：直接拉起（屏幕亮着时通常就能成）
         try {
@@ -40,7 +48,7 @@ public class AlarmReceiver extends BroadcastReceiver {
             Diag.log(ctx, "全屏通知失败: " + t);
         }
 
-        // 不管界面有没有起来，都先把下一次排上
+        // 先把下一次排上（同一天同槽位不会再排，避免连环触发）
         AlarmScheduler.apply(ctx);
     }
 
