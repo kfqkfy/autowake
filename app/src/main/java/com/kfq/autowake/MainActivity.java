@@ -128,6 +128,17 @@ public class MainActivity extends Activity {
             @Override public void onClick(View v) { overlaySettings(); }
         }));
 
+        root.addView(button("开启无障碍服务(关键)", new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                try {
+                    startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                    Toast.makeText(MainActivity.this, "找到 AutoWake 并打开", Toast.LENGTH_LONG).show();
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "请手动到无障碍设置里开启", Toast.LENGTH_LONG).show();
+                }
+            }
+        }));
+
         root.addView(button("2. 忽略电池优化", new View.OnClickListener() {
             @Override public void onClick(View v) { batterySettings(); }
         }));
@@ -257,7 +268,8 @@ public class MainActivity extends Activity {
                 .append(info == null ? "无(说明没排程成功)" : new SimpleDateFormat("MM-dd HH:mm", Locale.CHINA)
                         .format(new Date(info.getTriggerTime())))
                 .append('\n');
-        sb.append("悬浮窗: ").append(canDrawOverlays() ? "已授权" : "未授权(建议开)");
+        sb.append("悬浮窗: ").append(canDrawOverlays() ? "已授权" : "未授权(建议开)").append('\n');
+        sb.append("无障碍: ").append(WakeAccessibilityService.isConnected() ? "已开启" : "未开启(必须开)");
         status.setText(sb.toString());
     }
 

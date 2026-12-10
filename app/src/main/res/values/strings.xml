@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="acc_desc">用于定时把钉钉切换到前台，不读取屏幕内容。</string>
+</resources>
